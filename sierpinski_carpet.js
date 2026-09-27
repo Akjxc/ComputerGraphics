@@ -1,11 +1,8 @@
-var canvas;
 var gl;
 
 var points = [];
 
 var numTimesToSubdivide = 0;
-
-var bufferId;
 
 var colorIndex = 0;
 
@@ -18,7 +15,7 @@ var colors = [
 var color = colors[colorIndex];
 
 function init() {
-    canvas = document.getElementById("gl-canvas");
+    var canvas = document.getElementById("gl-canvas");
 
     gl = WebGLUtils.setupWebGL(canvas);
     if(!gl) {alert("WebGL isn't available");}
@@ -29,7 +26,7 @@ function init() {
     var program = initShaders(gl, "vertex-shader", "fragment-shader");
     gl.useProgram(program);
 
-    bufferId = gl.createBuffer();
+    var bufferId = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, bufferId);
     gl.bufferData(gl.ARRAY_BUFFER, 48*Math.pow(8, 6), gl.STATIC_DRAW);
 
@@ -44,6 +41,7 @@ function init() {
         numTimesToSubdivide = event.target.value;
         render();
     }
+    
     var colorMenu = document.getElementById("color-menu")
     colorMenu.onclick = function() {
         colorIndex = colorMenu.selectedIndex;
@@ -74,11 +72,11 @@ function divideSquare(a, b, c, d, count){
                     continue; 
                 }
 
-                var dot1 = vec2(x[j], y[i]);
-                var dot2 = vec2(x[j+1], y[i]);
-                var dot3 = vec2(x[j+1], y[i+1]);
-                var dot4 = vec2(x[j], y[i+1]);
-                
+                var dot1 = vec2(x[j], y[i]); // A
+                var dot2 = vec2(x[j+1], y[i]); // B
+                var dot3 = vec2(x[j+1], y[i+1]); // C
+                var dot4 = vec2(x[j], y[i+1]); // D
+
                 divideSquare(dot1, dot2, dot3, dot4, count - 1);
             }
         }
