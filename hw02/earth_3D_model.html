@@ -1,0 +1,117 @@
+<!doctype html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>지구 3D 모델</title>
+    <style>
+        body {
+            margin: 0;
+            display: grid;
+            place-items: center;
+            min-height: 100vh;
+            background: #080d18;
+        }
+
+        canvas {
+            display: block;
+            width: min(100vw, 100vh, 800px);
+            height: auto;
+        }
+    </style>
+    <script id="vertex-shader" type="x-shader/x-vertex">
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
+        precision mediump float;
+        #endif
+
+        attribute vec3 aPosition;
+        attribute vec2 aUV;
+        uniform mat4 uProjection;
+        uniform mat4 uModelView;
+        varying vec3 vObjectPosition;
+        varying vec3 vEyePosition;
+        varying vec2 vUV;
+
+        void main() {
+            vec4 eyePosition = uModelView * vec4(aPosition, 1.0);
+            vObjectPosition = aPosition;
+            vEyePosition = eyePosition.xyz;
+            vUV = aUV;
+            gl_Position = uProjection * eyePosition;
+        }
+    </script>
+    <script id="fragment-shader" type="x-shader/x-fragment">
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
+        precision mediump float;
+        #endif
+
+        uniform sampler2D uColorMap;
+        uniform sampler2D uHeightMap;
+        uniform vec2 uHeightTexel;
+        uniform mat3 uNormalMatrix;
+        uniform vec3 uLightDirEye;
+        uniform float uBumpStrength;
+        varying vec3 vObjectPosition;
+        varying vec3 vEyePosition;
+        varying vec2 vUV;
+        const float PI = 3.14159265359;
+
+        vec3 terrainNormal(float elevation) {
+            vec3 normal = normalize(vObjectPosition);
+            float longitude = 2.0 * PI * (vUV.x - 0.5);
+            float cosLatitude = length(normal.xz);
+            vec3 east = vec3(cos(longitude), 0.0, -sin(longitude));
+            vec3 north = normalize(cross(normal, east));
+
+            vec2 longitudeStep = vec2(uHeightTexel.x, 0.0);
+            vec2 latitudeStep = vec2(0.0, uHeightTexel.y);
+            float eastDifference = texture2D(uHeightMap, vUV + longitudeStep).r
+                                 - texture2D(uHeightMap, vUV - longitudeStep).r;
+            float northDifference = texture2D(uHeightMap, vUV + latitudeStep).r
+                                  - texture2D(uHeightMap, vUV - latitudeStep).r;
+
+            // 경도 한 텍셀이 차지하는 구면 거리는 극에 가까울수록 짧다.
+            float eastSlope = eastDifference
+                            / (4.0 * PI * uHeightTexel.x * max(cosLatitude, 0.05));
+            float northSlope = northDifference / (2.0 * PI * uHeightTexel.y);
+            float polarFade = smoothstep(0.02, 0.08, cosLatitude);
+            // 고도 맵에서 0.55는 해수면이다. 해안부터 해발 600m까지 강도를 점진적으로 높인다.
+            float land = smoothstep(0.55, 0.58, elevation);
+            float strength = uBumpStrength * mix(1.0, 3.0, land);
+            return normalize(normal - strength * polarFade
+                            * (eastSlope * east + northSlope * north));
+        }
+
+        void main() {
+            float elevation = texture2D(uHeightMap, vUV).r;
+            vec3 normal = normalize(uNormalMatrix * terrainNormal(elevation));
+            vec3 view = normalize(-vEyePosition);
+            float lightFacing = dot(normal, uLightDirEye);
+            vec3 halfVector = uLightDirEye + view;
+            float specular = 0.0;
+            if (lightFacing > 0.0) {
+                float alignment = max(dot(normal, normalize(halfVector)), 0.0);
+                specular = 0.12 * pow(alignment, 32.0);
+            }
+            // 해수면 전후 약 100m에서 바다와 육지의 색 보정을 섞는다.
+            float landTint = smoothstep(0.545, 0.555, elevation);
+            vec3 surface = texture2D(uColorMap, vUV).rgb * mix(1.0, 0.9, landTint);
+            // 양쪽 반구에 지도가 보이도록 확산광을 넓은 범위에 적용한다.
+            float diffuse = 0.5 * lightFacing + 0.5;
+            float light = 0.57 + 0.52 * diffuse;
+            gl_FragColor = vec4(0.88 * (surface * light + vec3(specular)), 1.0);
+        }
+    </script>
+    <script defer src="../Common/webgl-utils.js"></script>
+    <script defer src="../Common/initShaders.js"></script>
+    <script defer src="../Common/MV.js"></script>
+    <script defer src="earth_3D_model.js"></script>
+</head>
+<body>
+    <main>
+        <canvas id="gl-canvas" width="800" height="800" aria-label="지형 음영이 있는 자전하는 3D 지구"></canvas>
+    </main>
+</body>
+</html>
